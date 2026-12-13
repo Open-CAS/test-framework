@@ -125,6 +125,7 @@ def create_partition(
                  .block_size(Size(1, Unit.Blocks4096)) \
                  .oflag("direct")
         dd.run()
+        Udev.settle()
         device.partitions.append(new_part)
 
     TestRun.LOGGER.info(f"Successfully created {part_type.name} partition on {device.path}")
