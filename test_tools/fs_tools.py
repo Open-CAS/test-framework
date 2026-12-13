@@ -406,7 +406,9 @@ def create_random_test_file(target_file_path: str,
              .block_size(bs) \
              .count(cnt) \
              .oflag("direct")
-    dd.run()
+    output = dd.run()
+    if output.exit_code != 0:
+        raise CmdException(f"Failed to create test file {target_file_path}", output)
     file.refresh_item()
     return file
 
