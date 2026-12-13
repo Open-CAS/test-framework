@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
+import json
 import posixpath
 import re
 import time
@@ -15,7 +16,7 @@ from typing import List
 from core.test_run import TestRun
 from test_tools.dd import Dd
 from test_tools.fs_tools import readlink, parse_ls_output, ls, check_if_directory_exists, \
-    create_directory, is_mounted
+    create_directory
 from test_tools.udev import Udev
 from type_def.size import Size, Unit
 
@@ -141,6 +142,38 @@ def available_disk_size(device):
     return Size(available_disk_sectors, Unit(get_block_size(device)))
 
 
+def discover_partitions(device):
+    output = TestRun.executor.run(f"sfdisk --json {device.path}")
+    if output.exit_code != 0:
+        return
+
+    table = json.loads(output.stdout)["partitiontable"]
+    labels = {"gpt": PartitionTable.gpt, "dos": PartitionTable.msdos}
+    if table["label"] not in labels:
+        return
+    device.partition_table = labels[table["label"]]
+    sector_size = table.get("sectorsize", device.block_size.value)
+
+    from storage_devices.partition import Partition
+    for entry in table.get("partitions", []):
+        number = int(re.search(r"(\d+)$", entry["node"]).group(1))
+        if device.partition_table == PartitionTable.gpt:
+            part_type = PartitionType.primary
+        elif entry["type"] in ("5", "f", "85"):
+            continue
+        elif number > 4:
+            part_type = PartitionType.logical
+        else:
+            part_type = PartitionType.primary
+        device.partitions.append(Partition(
+            device,
+            part_type,
+            number,
+            Size(entry["start"] * sector_size, Unit.Byte),
+            Size((entry["start"] + entry["size"] - 1) * sector_size, Unit.Byte),
+        ))
+
+
 def create_partitions(device, sizes: [], partition_table_type=PartitionTable.gpt):
     create_partition_table(device, partition_table_type)
     partition_type = PartitionType.primary
@@ -247,11 +280,9 @@ def get_first_partition_offset(device, aligned: bool):
 
 
 def remove_partitions(device):
-    if is_mounted(device.path):
-        device.unmount()
-
+    device.unmount()
     for partition in device.partitions:
-        unmount(partition)
+        partition.unmount()
 
     TestRun.LOGGER.info(f"Removing partitions from device: {device.path} "
                         f"({device.get_device_id()}).")

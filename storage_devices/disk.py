@@ -1,6 +1,7 @@
 #
 # Copyright(c) 2019-2022 Intel Corporation
 # Copyright(c) 2024 Huawei Technologies Co., Ltd.
+# Copyright(c) 2026 Unvertical
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
@@ -17,7 +18,7 @@ from test_tools import disk_tools, nvme_cli
 from test_tools.common.wait import wait
 from test_tools.disk_finder import get_block_devices_list, resolve_to_by_id_link
 from test_tools.disk_tools import PartitionTable
-from test_tools.fs_tools import readlink, is_mounted, ls_item, parse_ls_output
+from test_tools.fs_tools import readlink, ls_item, parse_ls_output
 from type_def.size import Unit
 
 
@@ -120,6 +121,7 @@ class Disk(Device):
         self.device_id = self.get_device_id()
         self.partitions = []
         self.pci_address = None
+        disk_tools.discover_partitions(self)
 
     @classmethod
     def register_type(cls, new_type):
@@ -153,9 +155,6 @@ class Disk(Device):
         TestRun.executor.run(cmd)
 
     def remove_partitions(self):
-        for part in self.partitions:
-            if is_mounted(part.path):
-                part.unmount()
         if disk_tools.remove_partitions(self):
             self.partitions.clear()
 
