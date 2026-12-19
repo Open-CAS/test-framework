@@ -1,6 +1,7 @@
 #
 # Copyright(c) 2019-2021 Intel Corporation
 # Copyright(c) 2023-2024 Huawei Technologies Co., Ltd.
+# Copyright(c) 2026 Unvertical
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
@@ -9,6 +10,7 @@ from enum import Enum
 from core.test_run import TestRun
 from storage_devices.device import Device
 from test_tools.common.linux_command import LinuxCommand
+from test_tools.disk_finder import get_system_disks
 from type_def.size import Size, Unit
 
 
@@ -185,11 +187,30 @@ class DeviceMapper(LinuxCommand):
     def remove_all(cls, force=True):
         TestRun.LOGGER.info("Removing all device mapper devices")
 
-        cmd = "dmsetup remove_all"
+        output = TestRun.executor.run_expect_success("dmsetup info -c --noheadings -o name")
+        if output.stdout.strip() == "No devices found":
+            return
+        devices = set(output.stdout.split())
+
+        system_devices = set()
+        for disk in get_system_disks():
+            system_devices.update(
+                TestRun.executor.run_expect_success(f"lsblk -nro NAME /dev/{disk}").stdout.split()
+            )
+
+        devices -= system_devices
+
+        cmd = "dmsetup remove"
         if force:
             cmd += " --force"
 
-        return TestRun.executor.run_expect_success(cmd)
+        while devices:
+            failed = [device for device in devices
+                      if TestRun.executor.run(f"{cmd} {device}").exit_code != 0]
+            if len(failed) == len(devices):
+                TestRun.LOGGER.info(f"Unable to remove device mapper devices: {', '.join(failed)}")
+                break
+            devices = failed
 
     def __init__(self, name: str):
         LinuxCommand.__init__(self, TestRun.executor, "dmsetup")
