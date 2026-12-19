@@ -204,8 +204,13 @@ class DeviceMapper(LinuxCommand):
         if force:
             cmd += " --force"
 
-        for device in devices:
-            TestRun.executor.run(f"{cmd} {device}")
+        while devices:
+            failed = [device for device in devices
+                      if TestRun.executor.run(f"{cmd} {device}").exit_code != 0]
+            if len(failed) == len(devices):
+                TestRun.LOGGER.info(f"Unable to remove device mapper devices: {', '.join(failed)}")
+                break
+            devices = failed
 
     def __init__(self, name: str):
         LinuxCommand.__init__(self, TestRun.executor, "dmsetup")
