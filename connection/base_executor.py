@@ -84,12 +84,16 @@ class BaseExecutor:
         return output.exit_code == 0
 
     def kill_process(self, pid: int):
+        # The PID of a compound command from run_in_background() is the one of its
+        # subshell, which doesn't pass the signal on, so signal its children too.
+        children = self.run(f"pgrep -P {pid}").stdout.split()
+        pids = " ".join(children + [str(pid)])
         # TERM signal should be used in preference to the KILL signal, since a
         # process may install a handler for the TERM signal in order to perform
         # clean-up steps before terminating in an orderly fashion.
-        self.run(f"kill -s SIGTERM {pid} &> /dev/null")
+        self.run(f"kill -s SIGTERM {pids} &> /dev/null")
         time.sleep(3)
-        self.run(f"kill -s SIGKILL {pid} &> /dev/null")
+        self.run(f"kill -s SIGKILL {pids} &> /dev/null")
 
     def run_expect_success(self, command, timeout: timedelta = timedelta(minutes=30)):
         output = self.run(command, timeout)
