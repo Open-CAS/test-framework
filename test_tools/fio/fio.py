@@ -74,7 +74,9 @@ class Fio:
                 raise ValueError("Wrong fio 'ramp_time' parameter configuration")
             ramp_time = int(ramp_time[0])
             total_time += ramp_time
-        return datetime.timedelta(seconds=total_time)
+        # Allow fio startup and graceful termination to complete after the
+        # time-based workload reaches its runtime.
+        return datetime.timedelta(seconds=total_time + 10)
 
     def run(self, timeout: datetime.timedelta = None):
         if timeout is None:
