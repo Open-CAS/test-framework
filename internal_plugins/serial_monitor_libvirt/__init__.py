@@ -1,5 +1,5 @@
 #
-# Copyright(c) 2026 Unvertical
+# Copyright(c) 2026-2027 Unvertical
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
@@ -50,6 +50,10 @@ DEFAULT_BUG_PATTERNS = [
     r"\bOops:",
     r"general protection fault",
     r"Kernel panic",
+]
+# Lines matching the patterns above, but harmless
+DEFAULT_IGNORED_PATTERNS = [
+    r"Speculative Return Stack Overflow: WARNING: See https://",
 ]
 # Limit of kernel messages reported to test log per test and log level, the rest is only
 # in serial.log
@@ -105,6 +109,9 @@ class SerialMonitorPlugin:
         ]
         self.bug_patterns = [
             re.compile(p) for p in config.get("bug_patterns", DEFAULT_BUG_PATTERNS)
+        ]
+        self.ignored_patterns = [
+            re.compile(p) for p in config.get("ignored_patterns", DEFAULT_IGNORED_PATTERNS)
         ]
         # Interrupt the test on bug, otherwise just report it as an error
         self.interrupt_on_bug = config.get("interrupt_on_bug", True)
@@ -228,6 +235,8 @@ class SerialMonitorPlugin:
         for raw_line in lines:
             line = raw_line.decode(errors="replace").strip()
             if self.test_identifier and self.test_identifier in line:
+                continue
+            if any(p.search(line) for p in self.ignored_patterns):
                 continue
             if any(p.search(line) for p in self.warning_patterns):
                 kind, log_method = "warning", "warning"
